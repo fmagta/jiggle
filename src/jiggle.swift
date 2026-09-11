@@ -99,6 +99,12 @@ func nudge(by dx: CGFloat) {
 let deadline = durationMinutes > 0 ? Date().addingTimeInterval(durationMinutes * 60) : Date.distantFuture
 
 var stopping = false
+
+// These sources must outlive the loop that creates them. A DispatchSourceSignal
+// stops delivering the moment it is deallocated, and SIG_IGN has already taken
+// away the default terminate-on-signal behaviour, so dropping the reference
+// would leave the signal doing nothing at all.
+var signalSources: [DispatchSourceSignal] = []
 for sig in [SIGINT, SIGTERM] {
     signal(sig, SIG_IGN)
     let src = DispatchSource.makeSignalSource(signal: sig, queue: .main)
@@ -109,6 +115,7 @@ for sig in [SIGINT, SIGTERM] {
         exit(0)
     }
     src.resume()
+    signalSources.append(src)
 }
 
 var parts: [String] = []
