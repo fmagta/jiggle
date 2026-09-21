@@ -15,7 +15,13 @@ correct fix for an actual sleeping machine.
 The mouse nudge exists for software that ignores power assertions and watches HID
 input directly to decide whether you are at your desk — presence indicators and
 some idle timers work this way. A held assertion is invisible to them; a moved
-cursor is not.
+cursor is not. The screen saver is in this group too: it runs off the HID idle
+timer, so no power assertion stops it.
+
+Each nudge picks a random offset, up to `--pixels` in each axis, and leaves the
+cursor at the new point rather than stepping back. A step out and straight back
+is a net-zero pair of moves, and those can coalesce before IOHIDSystem sees
+them, which leaves the idle timer running.
 
 Use `--no-move` or `--no-assert` to run just one half.
 
@@ -39,8 +45,8 @@ Make sure the install directory is on your `PATH`.
 ## Usage
 
 ```sh
-jiggle                # nudge 1pt every 30s, hold the assertion, until Ctrl-C
-jiggle -i 60 -p 2     # every 60 seconds, 2 points
+jiggle                # random nudge up to 10pt every 10s, hold the assertion, until Ctrl-C
+jiggle -i 60 -p 2     # every 60 seconds, up to 2 points
 jiggle -t 180         # stop automatically after 180 minutes
 jiggle --no-move      # hold the assertion only, never touch the mouse
 jiggle --no-assert    # move the mouse only, hold no assertion
@@ -48,8 +54,8 @@ jiggle --no-assert    # move the mouse only, hold no assertion
 
 | Flag | Meaning | Default |
 | --- | --- | --- |
-| `-i`, `--interval N` | Seconds between nudges | 30 |
-| `-p`, `--pixels N` | Nudge distance in points | 1 |
+| `-i`, `--interval N` | Seconds between nudges | 10 |
+| `-p`, `--pixels N` | Largest random nudge distance in points, minimum 1 | 10 |
 | `-t`, `--duration M` | Stop after M minutes, 0 for no limit | 0 |
 | `--no-move` | Hold the assertion, skip the mouse | off |
 | `--no-assert` | Move the mouse, skip the assertion | off |

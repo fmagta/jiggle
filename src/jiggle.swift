@@ -10,16 +10,16 @@ USAGE
   jiggle [options]
 
 OPTIONS
-  -i, --interval N   seconds between nudges (default 30)
-  -p, --pixels N     nudge distance in points (default 1)
+  -i, --interval N   seconds between nudges (default 10)
+  -p, --pixels N     largest random nudge distance in points (default 10)
   -t, --duration M   stop after M minutes (default 0 = run until Ctrl-C)
       --no-move      hold the power assertion only, never touch the mouse
       --no-assert    move the mouse only, hold no power assertion
   -h, --help         show this help
 """
 
-var interval: Double = 30
-var pixels: CGFloat = 1
+var interval: Double = 10
+var pixels: CGFloat = 10
 var durationMinutes: Double = 0
 var moveMouse = true
 var holdAssertion = true
@@ -40,7 +40,7 @@ while i < argv.count {
     }
     switch arg {
     case "-i", "--interval": guard let v = Double(value()), v > 0 else { fail("bad interval") }; interval = v
-    case "-p", "--pixels":   guard let v = Double(value()), v > 0 else { fail("bad pixels") }; pixels = CGFloat(v)
+    case "-p", "--pixels":   guard let v = Double(value()), v >= 1 else { fail("bad pixels") }; pixels = CGFloat(v)
     case "-t", "--duration": guard let v = Double(value()), v >= 0 else { fail("bad duration") }; durationMinutes = v
     case "--no-move":   moveMouse = false
     case "--no-assert": holdAssertion = false
@@ -83,17 +83,24 @@ func cursorLocation() -> CGPoint {
 }
 
 // Screen bounds in the flipped, top-left-origin space CGEvent uses.
-let screenWidth = CGDisplayBounds(CGMainDisplayID()).width
+let screen = CGDisplayBounds(CGMainDisplayID())
 
-func nudge(by dx: CGFloat) {
+// Move to a random nearby point and leave the cursor there. The old version
+// stepped out and straight back, which posts a net-zero pair of moves; those
+// can coalesce before IOHIDSystem sees them, so the idle timer is not always
+// reset. A single real displacement always resets it, and randomising the
+// offset keeps the stream from looking like a fixed synthetic pattern.
+func nudge() {
     let from = cursorLocation()
-    let to = CGPoint(x: from.x + dx, y: from.y)
-    for point in [to, from] {
-        CGEvent(mouseEventSource: nil,
-                mouseType: .mouseMoved,
-                mouseCursorPosition: point,
-                mouseButton: .left)?.post(tap: .cghidEventTap)
-    }
+    let dx = CGFloat.random(in: 1...pixels) * (Bool.random() ? 1 : -1)
+    let dy = CGFloat.random(in: 1...pixels) * (Bool.random() ? 1 : -1)
+    let to = CGPoint(
+        x: min(max(from.x + dx, screen.minX), screen.maxX - 1),
+        y: min(max(from.y + dy, screen.minY), screen.maxY - 1))
+    CGEvent(mouseEventSource: nil,
+            mouseType: .mouseMoved,
+            mouseCursorPosition: to,
+            mouseButton: .left)?.post(tap: .cghidEventTap)
 }
 
 let deadline = durationMinutes > 0 ? Date().addingTimeInterval(durationMinutes * 60) : Date.distantFuture
@@ -120,17 +127,13 @@ for sig in [SIGINT, SIGTERM] {
 
 var parts: [String] = []
 if holdAssertion { parts.append("display-sleep assertion held") }
-if moveMouse { parts.append("nudging \(Int(pixels))pt every \(Int(interval))s") }
+if moveMouse { parts.append("nudging up to \(Int(pixels))pt every \(Int(interval))s") }
 let until = durationMinutes > 0 ? "for \(Int(durationMinutes)) min" : "until Ctrl-C"
 print("jiggle: \(parts.joined(separator: ", ")) \(until) (pid \(getpid()))")
 
 DispatchQueue.global().async {
     while !stopping && Date() < deadline {
-        if moveMouse {
-            // Bounce off the right edge so the cursor never pins itself to a corner.
-            let dx = cursorLocation().x + pixels >= screenWidth - 1 ? -pixels : pixels
-            nudge(by: dx)
-        }
+        if moveMouse { nudge() }
         Thread.sleep(forTimeInterval: interval)
     }
     print("jiggle: duration elapsed, releasing assertion")
