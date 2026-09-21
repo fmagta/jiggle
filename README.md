@@ -91,8 +91,48 @@ Privacy & Security → Accessibility. Without it, the nudges are silently
 discarded and `jiggle` prints a warning at startup. The power assertion is
 unaffected.
 
+## Run it as a LaunchAgent
+
+`make install-agent` installs a per-user LaunchAgent that starts `jiggle` at
+login and restarts it if it dies:
+
+```sh
+make install-agent      # install, load, and start it now
+make uninstall-agent    # stop, unload, and remove it
+```
+
+The agent logs to `~/Library/Logs/jiggle.log`. Check on it with:
+
+```sh
+launchctl print gui/$(id -u)/com.fmagta.jiggle | head
+```
+
+`KeepAlive` is on, so `pkill jiggle` is not how you stop it — launchd starts a
+new one within seconds. Stop it with `make uninstall-agent`, or for one boot:
+
+```sh
+launchctl bootout gui/$(id -u)/com.fmagta.jiggle
+```
+
+Pass different flags by editing `ProgramArguments` in
+`~/Library/LaunchAgents/com.fmagta.jiggle.plist`, then re-running
+`make install-agent`.
+
+### Accessibility under launchd
+
+This is the catch. Accessibility permission is granted to a *binary*, not
+inherited from a parent, so the grant your terminal holds does nothing for a
+jiggle that launchd started — it is not a child of the terminal. The agent needs
+its own entry for `~/.local/bin/jiggle` under System Settings → Privacy &
+Security → Accessibility, added with the `+` button (press ⌘⇧G in the file
+picker to type a path, since `~/.local` is hidden).
+
+The binary is unsigned, so macOS identifies it by path and content hash, and
+`make install` replaces it with a new hash. Expect to re-approve the entry after
+a rebuild. Until you do, the agent still holds the power assertion — only the
+nudges are discarded, and `~/Library/Logs/jiggle.log` says so.
+
 ## Notes
 
-The cursor bounces left instead of right when it is within a pixel of the right
-screen edge, so it never pins itself into a corner. `SIGINT` and `SIGTERM`
-release the assertion and exit cleanly.
+`SIGINT` and `SIGTERM` release the assertion and exit cleanly. `SIGHUP` is
+ignored, so closing the terminal that started `jiggle` leaves it running.

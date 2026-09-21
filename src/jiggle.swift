@@ -71,9 +71,11 @@ func releaseAssertion() {
 
 if moveMouse && !AXIsProcessTrusted() {
     FileHandle.standardError.write("""
-    warning: this terminal lacks Accessibility permission, so synthetic mouse moves
-             will be ignored. Grant it in System Settings > Privacy & Security >
-             Accessibility. The power assertion still works without it.
+    warning: no Accessibility permission, so synthetic mouse moves will be
+             ignored and the screen saver will still start. Grant it in System
+             Settings > Privacy & Security > Accessibility - to whichever app
+             runs jiggle from a shell, or to this binary itself when launchd
+             starts it. The power assertion still works without it.
 
     """.data(using: .utf8)!)
 }
@@ -111,6 +113,12 @@ var stopping = false
 // stops delivering the moment it is deallocated, and SIG_IGN has already taken
 // away the default terminate-on-signal behaviour, so dropping the reference
 // would leave the signal doing nothing at all.
+// SIGHUP is ignored outright, with no handler. A jiggle started from a shell is
+// a child of that terminal, so closing the window would otherwise HUP it dead
+// without ever releasing the assertion. Ignoring the signal lets it keep running
+// after the terminal is gone; SIGTERM is still the way to stop it.
+signal(SIGHUP, SIG_IGN)
+
 var signalSources: [DispatchSourceSignal] = []
 for sig in [SIGINT, SIGTERM] {
     signal(sig, SIG_IGN)
