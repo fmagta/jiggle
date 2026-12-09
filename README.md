@@ -1,7 +1,7 @@
 # jiggle
 
 A small command-line tool that keeps a Mac awake. It holds a display-sleep power
-assertion and, optionally, nudges the mouse pointer a pixel back and forth on a
+assertion and, optionally, nudges the mouse pointer to a new nearby point on a
 timer.
 
 ## Why both
