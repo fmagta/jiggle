@@ -3,6 +3,14 @@ import CoreGraphics
 import IOKit.pwr_mgt
 import ApplicationServices
 
+// Under launchd stdout is a file, not a tty, so it defaults to block buffering
+// and the startup line below would sit in the buffer rather than reach
+// ~/Library/Logs/jiggle.log. Nothing flushes it, because a process meant to run
+// for days never exits. Line buffering writes each line as it is printed. The
+// Accessibility warning never needed this: it goes out through a direct,
+// unbuffered write to the stderr descriptor.
+setvbuf(stdout, nil, _IOLBF, 0)
+
 let usage = """
 jiggle - keep this Mac awake by nudging the mouse and holding a display-sleep assertion
 
